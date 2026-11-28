@@ -30,7 +30,12 @@ function cacheStorage(fetcher) {
         async addAll(requests) {
           const responses = await Promise.all(requests.map(fetcher));
           if (responses.some(response => !response.ok)) throw new Error('Precache failed');
-          requests.forEach((request, index) => this.responses.set(key(request), responses[index].clone()));
+          // Cache.addAll reads full bodies before resolving. Keep the fixture independent of live sockets.
+          const bodies = await Promise.all(responses.map(response => response.arrayBuffer()));
+          requests.forEach((request, index) => {
+            const { status, headers } = responses[index];
+            this.responses.set(key(request), new Response(bodies[index], { status, headers }));
+          });
         },
       });
       return entries.get(name);
@@ -70,7 +75,7 @@ test('server ở thư mục cha: precache đủ file, dừng server vẫn trả 
     if (!file.startsWith(parent + path.sep)) { res.writeHead(403).end(); return; }
     try {
       const data = await fs.readFile(file);
-      const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png' };
+      const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
       res.setHeader('Content-Type', mime[path.extname(file)] ?? 'text/plain');
       res.end(data);
     } catch { res.writeHead(404).end(); }
@@ -100,7 +105,7 @@ test('server ở thư mục cha: precache đủ file, dừng server vẫn trả 
         else assets.push(`./${file}`);
       }
     };
-    for (const directory of ['css', 'js', 'icons']) await collect(directory);
+    for (const directory of ['css', 'js', 'icons', 'images']) await collect(directory);
     for (const asset of assets) {
       const url = new URL(asset, scope).href;
       const response = await sw.dispatch('fetch', { request: request(url, { mode: asset.endsWith('.html') || asset === './' ? 'navigate' : 'cors' }) }).promise;

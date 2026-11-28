@@ -19,14 +19,20 @@ const settings = el('button', {
   class: 'icon-button', type: 'button', 'aria-label': 'Cài đặt',
   onClick: () => { void openSettings(); },
 }, icon('settings'));
-const header = el('header', { class: 'app-header' }, title, settings);
+const header = el('header', { class: 'app-header' },
+  el('div', { class: 'header-identity' },
+    el('span', { class: 'brand-mark' }, icon('notebook')),
+    el('div', {}, el('span', { class: 'app-name' }, 'Sổ dạy học'), title)),
+  settings);
 const pwaNotice = el('div', { class: 'pwa-notice', role: 'status', hidden: true });
 const content = el('main', { class: 'app-content', id: 'main-content', 'aria-labelledby': 'screen-title' });
 title.id = 'screen-title';
-const links = screens.map(screen => el('a', { class: 'nav-link', href: screen.hash }, icon(screen.icon), el('span', {}, screen.label)));
+const links = screens.map(screen => el('a', { class: 'nav-link', href: screen.hash },
+  el('span', { class: 'nav-icon' }, icon(screen.icon)), el('span', {}, screen.label)));
 const navigation = el('nav', { class: 'app-nav', 'aria-label': 'Điều hướng chính' }, links);
 document.getElementById('app').replaceChildren(header, pwaNotice, content, navigation);
 
+let renderedHash;
 function render() {
   const screen = screens.find(item => item.hash === window.location.hash) ?? screens[0];
   if (window.location.hash !== screen.hash) {
@@ -37,9 +43,12 @@ function render() {
   document.title = `${screen.title} · Sổ dạy học`;
   const state = store.getState();
   const nodes = [];
+  const sameScreen = renderedHash === screen.hash;
+  const scrollTop = sameScreen ? content.scrollTop : 0;
+  const tabsLeft = sameScreen ? content.querySelector('.student-tabs')?.scrollLeft ?? 0 : 0;
   if (store.getError()) nodes.push(el('p', { class: 'storage-error', role: 'alert' }, store.getError()));
   if (state.students.length) {
-    nodes.push(studentTabs(state, studentId => {
+    if (screen.hash !== '#luong') nodes.push(studentTabs(state, studentId => {
       try { store.setSelectedStudent(studentId); } catch { /* Store publishes storage errors. */ }
     }));
     if (screen.hash === '#lich') {
@@ -64,7 +73,10 @@ function render() {
     }
   } else nodes.push(emptyStudents(() => { void openSettings(); }));
   content.replaceChildren(...nodes);
-  content.scrollTop = 0;
+  content.scrollTop = scrollTop;
+  const tabs = content.querySelector('.student-tabs');
+  if (tabs) tabs.scrollLeft = tabsLeft;
+  renderedHash = screen.hash;
   links.forEach(link => {
     if (link.getAttribute('href') === screen.hash) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -72,6 +84,13 @@ function render() {
 }
 
 window.addEventListener('hashchange', render);
+// WebKit can emit a native gesture even when the viewport asks for a fixed scale.
+const preventZoom = event => { if (event.cancelable) event.preventDefault(); };
+document.addEventListener('gesturestart', preventZoom, { passive: false });
+document.addEventListener('gesturechange', preventZoom, { passive: false });
+document.addEventListener('touchmove', event => {
+  if (event.touches.length > 1) preventZoom(event);
+}, { passive: false });
 store.subscribe(render);
 store.load();
 void store.requestPersistentStorage();

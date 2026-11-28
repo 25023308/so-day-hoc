@@ -33,6 +33,7 @@ export function esc(value) {
 }
 
 const iconPaths = {
+  notebook: ['M5 3h13a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z', 'M8 3v18M11 8h5M11 11h4'],
   calendar: ['M7 3v4M17 3v4M3 10h18', 'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z'],
   salary: ['M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z', 'M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z'],
   prep: ['M3 6l2 2 3-4M11 6h10M3 14l2 2 3-4M11 14h10M11 21h10'],
@@ -42,6 +43,7 @@ const iconPaths = {
   previous: ['M15 5l-7 7 7 7'],
   next: ['M9 5l7 7-7 7'],
   check: ['M5 12l4 4L19 6'],
+  archive: ['M3 4h18v5H3zM5 9v11h14V9M10 13h4'],
   settings: ['M9 3h6l.5 3 2 1.2 2.8-1 3 5.2-2.3 2v2.3l2.3 2-3 5.2-2.8-1-2 1.2-.5 3H9l-.5-3-2-1.2-2.8 1-3-5.2 2.3-2v-2.3l-2.3-2 3-5.2 2.8 1 2-1.2Z', 'M16 14.5a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z'],
 };
 
@@ -117,18 +119,51 @@ export function openModal({ title, content = null, confirmLabel = null, cancelLa
   });
 }
 
-export function studentTabs(state, onSelect) {
+export function studentTabs(state, onSelect, { expandedId } = {}) {
   return el('div', { class: 'student-tabs', 'aria-label': 'Chọn học sinh' }, state.students.map(student =>
     el('button', {
       type: 'button', class: 'student-tab', 'aria-pressed': String(student.id === state.meta.selectedStudentId),
+      'aria-expanded': expandedId === undefined ? null : String(student.id === expandedId),
       onClick: () => onSelect(student.id),
-    }, el('span', {}, student.name)),
+    }, el('span', { class: 'student-tab-face' },
+      el('span', { class: 'student-name' }, student.name),
+      expandedId === undefined ? null : icon('next'))),
   ));
 }
 
 export function emptyStudents(onSettings) {
   return el('section', { class: 'empty-state' },
-    el('p', {}, 'Chưa có học sinh. Thêm học sinh để bắt đầu.'),
-    el('button', { type: 'button', class: 'button button-primary', onClick: onSettings }, 'Thêm học sinh'),
+    el('img', { class: 'empty-notebook', src: './images/notebook.svg', width: 360, height: 176, alt: '' }),
+    el('div', { class: 'empty-copy' },
+      el('h2', {}, 'Chưa có học sinh'),
+      el('p', {}, 'Thêm học sinh đầu tiên để ghi lịch dạy, soạn bài và theo dõi điểm.'),
+      el('button', { type: 'button', class: 'button button-primary', onClick: onSettings }, icon('plus'), 'Thêm học sinh')),
   );
+}
+
+export function monthHeading(year, month, onChange) {
+  const arrow = (name, label, offset, disabled) => el('button', {
+    type: 'button', class: `icon-button month-arrow month-${name}`, 'aria-label': label,
+    disabled, onClick: () => onChange(offset),
+  }, icon(name));
+  return el('div', { class: 'month-heading' },
+    arrow('previous', 'Tháng trước', -1, year === 1 && month === 1),
+    el('h2', { class: 'month-title', 'aria-live': 'polite' },
+      `Tháng ${month}`, el('span', { class: 'month-year' }, ` ${year}`)),
+    arrow('next', 'Tháng sau', 1, year === 9999 && month === 12));
+}
+
+// Draw the date ourselves and let the native picker cover the entire field.
+export function dateField(label, value, onChange = () => {}) {
+  const display = el('span', { class: 'date-field-value', 'aria-hidden': 'true' });
+  const input = el('input', { type: 'date', value, required: true, onInput: sync, onChange: sync });
+  function sync() {
+    display.textContent = input.value ? input.value.split('-').reverse().join('/') : 'Chọn ngày';
+    onChange();
+  }
+  display.textContent = value ? value.split('-').reverse().join('/') : 'Chọn ngày';
+  return { input, field: el('label', { class: 'field date-field' },
+    el('span', {}, label),
+    el('span', { class: 'date-field-control' }, display, icon('calendar'), input),
+  ) };
 }

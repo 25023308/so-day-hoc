@@ -1,4 +1,4 @@
-import { toDateKey, validateState, validateStudent, validatePrep, validateScore, lessonOf, isDateKey } from './logic.js';
+import { toDateKey, validateState, validateStudent, validatePrep, validateScore, lessonOf, isDateKey, isSessionCount, lessonSessions } from './logic.js';
 
 export const STORAGE_KEY = 'sodayhoc:v1';
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -105,7 +105,7 @@ export function setSelectedStudent(studentId) {
   return commit(next);
 }
 
-export function setLesson(studentId, date, { status, topic = '', reason = '' } = {}) {
+export function setLesson(studentId, date, { status, topic = '', reason = '', sessions } = {}) {
   const next = getState();
   const student = next.students.find(item => item.id === studentId);
   if (!student) throw new Error('Không tìm thấy học sinh.');
@@ -114,12 +114,18 @@ export function setLesson(studentId, date, { status, topic = '', reason = '' } =
     throw new Error('Thông tin đánh dấu không hợp lệ.');
   }
   const previous = lessonOf(next, studentId, date);
+  const alreadyTaught = previous?.status === 'taught';
   const record = {
     id: previous?.id ?? newId(), studentId, date, status,
-    rate: status === 'taught' ? student.rate : 0,
+    rate: status === 'taught' ? (alreadyTaught ? previous.rate : student.rate) : 0,
     topic: status === 'taught' ? topic.trim() : '',
     reason: status === 'off' ? reason.trim() : '',
   };
+  if (status === 'taught') {
+    const count = sessions === undefined ? (alreadyTaught ? lessonSessions(previous) : 1) : sessions;
+    if (!isSessionCount(count)) throw new Error('Số ca phải từ 0,5 trở lên và tăng theo nấc 0,5.');
+    if (count !== 1) record.sessions = count;
+  }
   if (previous) next.lessons[next.lessons.indexOf(previous)] = record;
   else next.lessons.push(record);
   return commit(next);

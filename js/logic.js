@@ -49,6 +49,26 @@ export function lessonOf(state, studentId, dateKey) {
   return (state?.lessons ?? []).find(lesson => lesson.studentId === studentId && lesson.date === dateKey) ?? null;
 }
 
+export function isSessionCount(value) {
+  return typeof value === 'number' && value >= 0.5 && Number.isSafeInteger(value * 2);
+}
+
+export function lessonSessions(lesson) {
+  return lesson?.status === 'taught' ? lesson.sessions ?? 1 : 0;
+}
+
+export function taughtSessionsInRange(state, studentId, start, end) {
+  if (!isDateKey(start) || !isDateKey(end) || start > end) return null;
+  return (state?.lessons ?? []).reduce((count, lesson) => {
+    if (lesson.studentId !== studentId || lesson.date < start || lesson.date > end) return count;
+    return count + lessonSessions(lesson);
+  }, 0);
+}
+
+export function formatSessionCount(count) {
+  return count.toLocaleString('vi-VN');
+}
+
 export function monthSummary(state, studentId, year, month, todayKey) {
   const days = monthGrid(year, month).flat().filter(Boolean);
   const summary = { taughtCount: 0, offCount: 0, total: 0, missingDates: [] };
@@ -60,9 +80,10 @@ export function monthSummary(state, studentId, year, month, todayKey) {
     if (lesson.studentId !== studentId || !monthDates.has(lesson.date)) continue;
     markedDates.add(lesson.date);
     if (lesson.status === 'taught') {
-      summary.taughtCount++;
+      const sessions = lessonSessions(lesson);
+      summary.taughtCount += sessions;
       // Never substitute the student's current rate for the saved lesson rate.
-      if (Number.isSafeInteger(lesson.rate) && lesson.rate >= 0) summary.total += lesson.rate;
+      if (Number.isSafeInteger(lesson.rate) && lesson.rate >= 0) summary.total += Math.round(lesson.rate * sessions);
     } else if (lesson.status === 'off') summary.offCount++;
   }
   if (isDateKey(student.startDate) && isDateKey(todayKey)) {
@@ -125,6 +146,22 @@ export function scoreChartData(scores) {
       y: 148 - item.score * 13.6,
     })),
   };
+}
+
+export function scoreTrend(points) {
+  if (points.length < 2) return null;
+  const meanX = points.reduce((sum, point) => sum + point.x, 0) / points.length;
+  const meanY = points.reduce((sum, point) => sum + point.y, 0) / points.length;
+  let cross = 0;
+  let spread = 0;
+  for (const point of points) {
+    const dx = point.x - meanX;
+    cross += dx * (point.y - meanY);
+    spread += dx * dx;
+  }
+  if (spread === 0) return null;
+  const project = x => ({ x, y: meanY + cross / spread * (x - meanX) });
+  return [project(points[0].x), project(points.at(-1).x)];
 }
 
 export function formatScore(score) {
@@ -224,6 +261,7 @@ export function validateState(state) {
         if (lessonDays.has(pair)) fail('Một học sinh có nhiều buổi học trong cùng ngày.');
         lessonDays.add(pair);
         if (!['taught', 'off'].includes(record.status) || !Number.isSafeInteger(record.rate) || record.rate < 0 || (record.status === 'taught' && record.rate === 0) || !text(record.reason) || !text(record.topic)) fail('Thông tin buổi học không hợp lệ.');
+        if ('sessions' in record && (record.status !== 'taught' || !isSessionCount(record.sessions))) fail('Số ca dạy không hợp lệ.');
       } else if (key === 'prep') {
         validatePrep(record);
       } else validateScore(record);

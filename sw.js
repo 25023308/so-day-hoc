@@ -1,10 +1,11 @@
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = 'v4';
 const CACHE_PREFIX = `sodayhoc:${self.registration.scope}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
 const APP_FILES = [
   './',
   './index.html',
   './css/style.css',
+  './images/notebook.svg',
   './js/app.js',
   './js/pwa.js',
   './js/ui.js',

@@ -14,6 +14,35 @@ const lesson = (date, status = 'taught', rate = 200000, studentId = 'an') => ({
 });
 const zero = () => ({ taughtCount: 0, offCount: 0, total: 0, missingDates: [] });
 
+test('đếm số ca qua hai tháng, tính cả hai đầu và chỉ tính ngày đã dạy của học sinh', () => {
+  const state = stateOf({ lessons: [
+    lesson('2026-09-09'),
+    { ...lesson('2026-09-10'), sessions: 0.5 },
+    lesson('2026-09-15', 'off', 0),
+    lesson('2026-09-16'),
+    { ...lesson('2026-10-10'), sessions: 2 },
+    lesson('2026-10-10', 'taught', 200000, 'binh'),
+    lesson('2026-10-11'),
+  ] });
+  assert.equal(logic.taughtSessionsInRange(state, 'an', '2026-09-10', '2026-10-10'), 3.5);
+  assert.equal(logic.taughtSessionsInRange(state, 'an', '2026-09-10', '2026-09-10'), 0.5);
+  assert.equal(logic.taughtSessionsInRange(state, 'an', '2026-10-12', '2026-10-31'), 0);
+  assert.equal(logic.taughtSessionsInRange(state, 'an', '2026-10-10', '2026-09-10'), null);
+  assert.equal(logic.taughtSessionsInRange(state, 'an', '', '2026-10-10'), null);
+});
+
+test('lương tháng tính số ca nhân giá đã chốt, làm tròn đến đồng và giữ số ngày nghỉ', () => {
+  const state = stateOf({ lessons: [
+    { ...lesson('2026-11-02', 'taught', 200001), sessions: 0.5 },
+    { ...lesson('2026-11-04'), sessions: 2 },
+    lesson('2026-11-05', 'off', 0),
+  ] });
+  assert.deepEqual(logic.monthSummary(state, 'an', 2026, 11, '2026-11-06'), {
+    taughtCount: 2.5, offCount: 1, total: 500001, missingDates: [],
+  });
+  assert.equal(logic.monthTotal(state, 2026, 11, '2026-11-06'), 500001);
+});
+
 test('toDateKey và parseDateKey chuyển đổi ngày địa phương hai chiều', () => {
   const date = new Date(2026, 0, 2, 23, 59);
   assert.equal(logic.toDateKey(date), '2026-01-02');
@@ -374,4 +403,15 @@ test('hơn 12 bài: đồ thị lấy 12 bài cuối, giữ số thứ tự và 
   }
   assert.equal(scores.length, 14);
   assert.equal(scores[0].x, undefined);
+});
+
+test('hồi quy tuyến tính có đúng hai đầu theo bình phương tối thiểu', () => {
+  assert.equal(logic.scoreTrend([]), null);
+  assert.equal(logic.scoreTrend([{ x: 0, y: 4 }]), null);
+  assert.deepEqual(logic.scoreTrend([{ x: 0, y: 2 }, { x: 1, y: 2 }, { x: 2, y: 8 }]), [
+    { x: 0, y: 1 }, { x: 2, y: 7 },
+  ]);
+  assert.deepEqual(logic.scoreTrend([{ x: 0, y: 5 }, { x: 2, y: 5 }]), [
+    { x: 0, y: 5 }, { x: 2, y: 5 },
+  ]);
 });

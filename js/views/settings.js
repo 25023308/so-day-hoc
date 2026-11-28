@@ -1,4 +1,4 @@
-import { el, icon, openModal } from '../ui.js';
+import { el, icon, openModal, dateField } from '../ui.js';
 import * as store from '../store.js';
 import { toDateKey } from '../logic.js';
 
@@ -12,14 +12,14 @@ function field(label, input) {
 async function editStudent(student = null, initialName = '') {
   const name = el('input', { type: 'text', value: student?.name ?? initialName, required: true, autocomplete: 'off' });
   const rate = el('input', { type: 'number', value: student?.rate ?? '', min: '1', step: '1', required: true, inputmode: 'numeric' });
-  const startDate = el('input', { type: 'date', value: student?.startDate ?? toDateKey(new Date()), required: true });
+  const startDate = dateField('Ngày bắt đầu dạy', student?.startDate ?? toDateKey(new Date()));
   const dayInputs = weekdays.map(([day, label]) => ({
     day, label, input: el('input', { type: 'checkbox', checked: student?.weekdays.includes(day) ?? false }),
   }));
   const days = el('fieldset', { class: 'weekday-field' }, el('legend', {}, 'Các thứ dạy cố định'),
     el('div', { class: 'weekday-options' }, dayInputs.map(({ label, input }) => el('label', {}, input, el('span', {}, label)))),
   );
-  const form = el('form', { class: 'student-form' }, field('Tên học sinh', name), field('Giá mỗi buổi (VND)', rate), days, field('Ngày bắt đầu dạy', startDate));
+  const form = el('form', { class: 'student-form' }, field('Tên học sinh', name), field('Giá mỗi buổi (VND)', rate), days, startDate.field);
   if (student) {
     form.append(el('button', { type: 'button', class: 'button delete-student', onClick: async () => {
       await openModal({
@@ -34,7 +34,7 @@ async function editStudent(student = null, initialName = '') {
   return openModal({
     title: student ? 'Sửa học sinh' : 'Thêm học sinh', content: form, confirmLabel: 'Lưu',
     onConfirm: () => {
-      const values = { name: name.value, rate: Number(rate.value), weekdays: dayInputs.filter(item => item.input.checked).map(item => item.day), startDate: startDate.value };
+      const values = { name: name.value, rate: Number(rate.value), weekdays: dayInputs.filter(item => item.input.checked).map(item => item.day), startDate: startDate.input.value };
       if (student) store.updateStudent(student.id, values);
       else store.addStudent(values);
     },
@@ -89,7 +89,7 @@ export function render(container, ctx = {}) {
     error,
     el('h3', { class: 'section-title' }, 'Học sinh'),
     el('div', { class: 'settings-students' }, state.students.length
-      ? state.students.map(student => el('button', { type: 'button', class: 'student-row', disabled: store.isBlocked(), onClick: () => editStudent(student) }, icon('person'), el('span', {}, student.name)))
+      ? state.students.map(student => el('button', { type: 'button', class: 'student-row', disabled: store.isBlocked(), onClick: () => editStudent(student) }, icon('person'), el('span', {}, student.name), icon('next')))
       : el('p', { class: 'muted' }, 'Chưa có học sinh.')),
     addForm,
     el('section', { class: 'backup-section' }, el('h3', { class: 'section-title' }, 'Sao lưu'),

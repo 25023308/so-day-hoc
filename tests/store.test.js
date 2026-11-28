@@ -87,6 +87,39 @@ test('buổi học của nhiều tháng và nhiều học sinh độc lập; xó
   assert.equal(store.getState().lessons.length, 2);
 });
 
+test('bản ghi cũ mặc định một ca; sửa số ca giữ giá gốc và tải lại không mất số ca', () => {
+  const studentId = add('An');
+  store.setLesson(studentId, '2026-11-02', { status: 'taught' });
+  const legacy = store.getState();
+  assert.equal(legacy.lessons[0].sessions, undefined);
+  store.importData(store.parseImport(JSON.stringify(legacy)));
+  store.updateStudent(studentId, { rate: 300000 });
+  store.setLesson(studentId, '2026-11-02', { status: 'taught', sessions: 2 });
+  store.load();
+  const updated = store.getState().lessons;
+  assert.equal(updated.length, 1);
+  assert.equal(updated[0].rate, 200000);
+  assert.equal(updated[0].sessions, 2);
+  store.setLesson(studentId, '2026-11-02', { status: 'taught', topic: 'Đổi tên bài' });
+  assert.equal(store.getState().lessons[0].sessions, 2);
+  store.setLesson(studentId, '2026-11-02', { status: 'off' });
+  assert.equal(store.getState().lessons[0].sessions, undefined);
+});
+
+test('số ca sai bị từ chối khi đánh dấu và khi nhập, số ca nửa buổi được giữ', () => {
+  const studentId = add('An');
+  store.setLesson(studentId, '2026-11-02', { status: 'taught', sessions: 0.5 });
+  const before = saved;
+  for (const sessions of [0, -1, 1.25, Infinity, '2', null]) {
+    assert.throws(() => store.setLesson(studentId, '2026-11-02', { status: 'taught', sessions }), /Số ca/);
+    const backup = store.getState();
+    backup.lessons[0].sessions = sessions;
+    assert.throws(() => store.parseImport(JSON.stringify(backup)), /Số ca/);
+  }
+  assert.equal(saved, before);
+  assert.equal(store.getState().lessons[0].sessions, 0.5);
+});
+
 test('đánh dấu sai hoặc lỗi ghi không làm mất buổi cũ', () => {
   const studentId = add('An');
   store.setLesson(studentId, '2026-11-02', { status: 'taught', topic: 'Bài cũ' });

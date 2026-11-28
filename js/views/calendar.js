@@ -1,5 +1,5 @@
-import { el, icon, openModal, emptyStudents } from '../ui.js';
-import { monthGrid, shiftMonth, lessonOf, toDateKey, parseDateKey, formatDayMonth } from '../logic.js';
+import { el, icon, openModal, emptyStudents, dateField, monthHeading } from '../ui.js';
+import { monthGrid, shiftMonth, lessonOf, toDateKey, parseDateKey, formatDayMonth, lessonSessions, formatSessionCount, taughtSessionsInRange } from '../logic.js';
 import * as store from '../store.js';
 
 const now = new Date();
@@ -7,6 +7,33 @@ let year = now.getFullYear();
 let month = now.getMonth() + 1;
 let selectedDate = null;
 let selectedStudentId = null;
+let customRange = null;
+
+function sessionCounter(state, studentId, days) {
+  const defaults = { start: days[0].dateKey, end: days.at(-1).dateKey };
+  const output = el('output', { class: 'session-total', 'aria-live': 'polite' });
+  const hint = el('p', { class: 'range-hint', hidden: true });
+  const start = dateField('Ngày bắt đầu', customRange?.start ?? defaults.start, updateRange);
+  const end = dateField('Ngày kết thúc', customRange?.end ?? defaults.end, updateRange);
+  function showCount() {
+    const count = taughtSessionsInRange(state, studentId, start.input.value, end.input.value);
+    hint.hidden = count !== null;
+    if (count === null) {
+      hint.textContent = start.input.value && end.input.value
+        ? 'Ngày kết thúc phải từ ngày bắt đầu trở đi.' : 'Chọn đủ hai ngày để xem số buổi.';
+    }
+    output.replaceChildren(el('span', {}, 'Đã dạy trong khoảng này'),
+      el('strong', {}, count === null ? '—' : `${formatSessionCount(count)} buổi`));
+  }
+  function updateRange() {
+    customRange = { start: start.input.value, end: end.input.value };
+    showCount();
+  }
+  showCount();
+  return el('section', { class: 'session-card', 'aria-labelledby': 'session-title' },
+    el('h2', { class: 'session-title', id: 'session-title' }, icon('calendar'), 'Đếm số buổi'),
+    el('div', { class: 'range-fields' }, start.field, end.field), hint, output);
+}
 
 export function selectDate(studentId, dateKey) {
   const date = parseDateKey(dateKey);
@@ -34,15 +61,12 @@ export function render(container, ctx = {}) {
     redraw();
     container.querySelector(offset < 0 ? '.month-previous' : '.month-next')?.focus();
   };
-  const heading = el('div', { class: 'month-heading' },
-    el('button', { type: 'button', class: 'icon-button month-arrow month-previous', 'aria-label': 'Tháng trước', disabled: year === 1 && month === 1, onClick: () => changeMonth(-1) }, icon('previous')),
-    el('h2', { class: 'month-title', 'aria-live': 'polite' }, `Tháng ${month}/${year}`),
-    el('button', { type: 'button', class: 'icon-button month-arrow month-next', 'aria-label': 'Tháng sau', disabled: year === 9999 && month === 12, onClick: () => changeMonth(1) }, icon('next')),
-  );
+  const heading = monthHeading(year, month, changeMonth);
   const weekLabels = el('div', { class: 'calendar-week calendar-week-labels', 'aria-hidden': 'true' },
     ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(label => el('span', {}, label)),
   );
-  const weeks = monthGrid(year, month).map(week => el('div', { class: 'calendar-week' }, week.map(cell => {
+  const grid = monthGrid(year, month);
+  const weeks = grid.map(week => el('div', { class: 'calendar-week' }, week.map(cell => {
     if (!cell) return el('span', { class: 'calendar-blank', 'aria-hidden': 'true' });
     const lesson = lessonOf(state, student.id, cell.dateKey);
     const statusLabel = lesson?.status === 'taught' ? 'Đã dạy' : lesson?.status === 'off' ? 'Nghỉ' : 'Chưa đánh dấu';
@@ -72,10 +96,13 @@ export function render(container, ctx = {}) {
       const taught = status === 'taught';
       const label = taught ? 'Bài đã dạy (không bắt buộc)' : 'Lý do nghỉ:';
       const input = el('input', { type: 'text', value: taught ? lesson?.topic ?? '' : lesson?.reason ?? '', placeholder: taught ? 'Nhập nội dung bài đã dạy' : 'Nhập lý do nghỉ', 'aria-label': label });
-      const form = el('form', {}, input);
+      const sessions = taught ? el('input', { type: 'number', inputmode: 'decimal', min: '0.5', step: '0.5', value: lessonSessions(lesson) || 1, required: true }) : null;
+      const form = el('form', { class: 'lesson-form' }, input, sessions && el('label', { class: 'field' },
+        'Số ca trong ngày', sessions, el('small', {}, 'Ví dụ: 0,5 ca, 1 ca hoặc 2 ca.')));
       const saved = await openModal({
         title: label, content: form, confirmLabel: 'Lưu',
-        onConfirm: () => store.setLesson(studentId, date, taught ? { status, topic: input.value } : { status, reason: input.value }),
+        onConfirm: () => store.setLesson(studentId, date, taught
+          ? { status, topic: input.value, sessions: sessions.valueAsNumber } : { status, reason: input.value }),
       });
       if (saved) document.querySelector(`.day-button[data-date="${date}"]`)?.focus({ preventScroll: true });
     };
@@ -86,12 +113,16 @@ export function render(container, ctx = {}) {
       ),
     );
     if (lesson) details.append(
-      el('p', { class: 'lesson-info' }, lesson.status === 'taught' ? `Bài: ${lesson.topic || 'Chưa ghi nội dung'}` : `Lý do nghỉ: ${lesson.reason || 'Chưa ghi lý do'}`),
+      el('p', { class: 'lesson-info' }, lesson.status === 'taught'
+        ? `${formatSessionCount(lessonSessions(lesson))} ca · Bài: ${lesson.topic || 'Chưa ghi nội dung'}` : `Lý do nghỉ: ${lesson.reason || 'Chưa ghi lý do'}`),
       el('button', { type: 'button', class: 'text-button', disabled: store.isBlocked(), onClick: () => {
         try { store.deleteLesson(studentId, date); }
         catch (cause) { error.textContent = cause.message; error.hidden = false; }
       } }, 'Xóa đánh dấu'),
     );
   }
-  container.replaceChildren(heading, el('div', { class: 'calendar-scroll' }, el('div', { class: 'calendar-grid' }, weekLabels, weeks)), legend, details, error);
+  const calendar = el('section', { class: 'calendar-sheet', 'aria-label': 'Lịch tháng' },
+    heading, el('div', { class: 'calendar-scroll' }, el('div', { class: 'calendar-grid' }, weekLabels, weeks)),
+    legend, details);
+  container.replaceChildren(calendar, error, sessionCounter(state, student.id, grid.flat().filter(Boolean)));
 }
